@@ -1243,6 +1243,7 @@ MaterialStorage::MaterialStorage() {
 		actions.render_mode_defines["skip_vertex_transform"] = "#define SKIP_TRANSFORM_USED\n";
 		actions.render_mode_defines["unshaded"] = "#define MODE_UNSHADED\n";
 		actions.render_mode_defines["light_only"] = "#define MODE_LIGHT_ONLY\n";
+		actions.render_mode_defines["light_color_inout"] = "#define MODE_LIGHT_COLOR_INOUT\n";
 		actions.render_mode_defines["world_vertex_coords"] = "#define USE_WORLD_VERTEX_COORDS\n";
 
 		actions.global_buffer_array_variable = "global_shader_uniforms";
@@ -2662,6 +2663,7 @@ void CanvasShaderData::set_code(const String &p_code) {
 	uses_time = false;
 	uses_custom0 = false;
 	uses_custom1 = false;
+	light_color_inout = false;
 
 	if (code.is_empty()) {
 		return; // Just invalid, but no error.
@@ -2689,10 +2691,19 @@ void CanvasShaderData::set_code(const String &p_code) {
 	actions.usage_flag_pointers["TIME"] = &uses_time;
 	actions.usage_flag_pointers["CUSTOM0"] = &uses_custom0;
 	actions.usage_flag_pointers["CUSTOM1"] = &uses_custom1;
+	actions.render_mode_flags["light_color_inout"] = &light_color_inout;
+
+	// Local, only used to diagnose the 'light_color_inout' + 'unshaded' combination.
+	bool unshaded = false;
+	actions.render_mode_flags["unshaded"] = &unshaded;
 
 	actions.uniforms = &uniforms;
 	Error err = MaterialStorage::get_singleton()->shaders.compiler_canvas.compile(RSE::SHADER_CANVAS_ITEM, code, &actions, path, gen_code);
 	ERR_FAIL_COND_MSG(err != OK, "Shader compilation failed.");
+
+	if (light_color_inout && unshaded) {
+		WARN_PRINT(vformat("Shader '%s' uses 'render_mode light_color_inout' together with 'unshaded'; unshaded canvas items never run the light() function, so 'light_color_inout' has no effect.", path));
+	}
 
 	if (version.is_null()) {
 		version = MaterialStorage::get_singleton()->shaders.canvas_shader.version_create();
@@ -2752,6 +2763,7 @@ CanvasShaderData::CanvasShaderData() {
 	valid = false;
 	uses_screen_texture = false;
 	uses_sdf = false;
+	light_color_inout = false;
 }
 
 CanvasShaderData::~CanvasShaderData() {

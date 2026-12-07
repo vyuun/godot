@@ -1,0 +1,82 @@
+[gd_scene load_steps=7 format=3]
+
+[sub_resource type="Shader" id="Shader_rain"]
+code = "shader_type canvas_item;
+render_mode light_color_inout;
+
+// Reference 'rain overlay' shader for the light_color_inout render mode.
+// The full-screen item is a very faint white overlay; inside the area covered
+// by a light, light() raises its alpha towards 1.0. The write to COLOR is only
+// legal because of render_mode light_color_inout (GLES3 only).
+void fragment() {
+	COLOR = vec4(1.0, 1.0, 1.0, 0.05);
+}
+
+void light() {
+	COLOR.a = mix(COLOR.a, 1.0, LIGHT_ENERGY);
+}
+"
+
+[sub_resource type="Shader" id="Shader_rain_stock"]
+code = "shader_type canvas_item;
+
+// Same shader body without 'render_mode light_color_inout' for stock behavior
+// comparison (COLOR is read-only in light(), so this writes to LIGHT instead).
+void fragment() {
+	COLOR = vec4(1.0, 1.0, 1.0, 0.05);
+}
+
+void light() {
+	LIGHT = vec4(1.0, 1.0, 1.0, LIGHT_ENERGY);
+}
+"
+
+[sub_resource type="Gradient" id="Gradient_light"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_light"]
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+gradient = SubResource("Gradient_light")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_rain"]
+shader = SubResource("Shader_rain")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_rain_stock"]
+shader = SubResource("Shader_rain_stock")
+
+[node name="LightColorInOutTest" type="Node2D"]
+
+[node name="RainWithMode" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_rain")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="RainStock" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_rain_stock")
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="LightA_Add" type="PointLight2D" parent="."]
+position = Vector2(280, 324)
+energy = 0.5
+texture = SubResource("GradientTexture2D_light")
+texture_scale = 3.0
+
+[node name="LightB_Mix" type="PointLight2D" parent="."]
+position = Vector2(580, 324)
+energy = 0.5
+blend_mode = 2
+texture = SubResource("GradientTexture2D_light")
+texture_scale = 3.0
