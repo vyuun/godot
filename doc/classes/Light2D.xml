@@ -27,6 +27,7 @@
 	<members>
 		<member name="blend_mode" type="int" setter="set_blend_mode" getter="get_blend_mode" enum="Light2D.BlendMode" default="0">
 			The Light2D's blend mode.
+			[b]Note:[/b] The blend mode is bypassed for canvas items whose shader declares [code]render_mode light_color_inout[/code] (see the [i]Canvas item shaders[/i] section of the Shading language documentation). In that mode [code]COLOR[/code] is writable inside the shader's [code]light()[/code] function, and the light pass writes its result directly to the canvas item instead of being blended using the Light2D's blend mode. This is only supported by the Compatibility (GLES3) rendering method.
 		</member>
 		<member name="color" type="Color" setter="set_color" getter="get_color" default="Color(1, 1, 1, 1)" keywords="colour">
 			The Light2D's [Color].

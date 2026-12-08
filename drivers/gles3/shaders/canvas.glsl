@@ -399,7 +399,16 @@ vec4 light_compute(
 		inout vec4 shadow_modulate,
 		vec2 screen_uv,
 		vec2 uv,
-		vec4 color, bool is_directional) {
+#ifdef MODE_LIGHT_COLOR_INOUT
+		// With 'render_mode light_color_inout', COLOR is writable inside light()
+		// and each light pass writes its result back into the color of the
+		// canvas item, compounding across lights and bypassing the Light2D
+		// node's blend mode.
+		inout vec4 color,
+#else
+		vec4 color,
+#endif
+		bool is_directional) {
 	vec4 light = vec4(0.0);
 	vec3 light_direction = vec3(0.0);
 
@@ -729,7 +738,13 @@ void main() {
 #ifdef LIGHT_CODE_USED
 
 		vec4 shadow_modulate = vec4(1.0);
-		light_color = light_compute(light_vertex, vec3(direction, light_array[light_base].height), normal, light_color, light_color.a, specular_shininess, shadow_modulate, screen_uv, uv, base_color, true);
+		light_color = light_compute(light_vertex, vec3(direction, light_array[light_base].height), normal, light_color, light_color.a, specular_shininess, shadow_modulate, screen_uv, uv,
+#ifdef MODE_LIGHT_COLOR_INOUT
+				color,
+#else
+				base_color,
+#endif
+				true);
 #else
 
 		if (normal_used) {
@@ -753,7 +768,12 @@ void main() {
 			);
 		}
 
+#if !defined(MODE_LIGHT_COLOR_INOUT) || !defined(LIGHT_CODE_USED)
+		// With 'render_mode light_color_inout' (and a custom light() function),
+		// the light pass writes its result through COLOR and the Light2D node's
+		// blend mode (Add/Sub/Mix) is bypassed.
 		light_blend_compute(light_base, light_color, color.rgb);
+#endif
 #ifdef MODE_LIGHT_ONLY
 		light_only_alpha += light_color.a;
 #endif
@@ -799,7 +819,13 @@ void main() {
 		vec3 light_position = vec3(light_array[light_base].position, light_array[light_base].height);
 
 		light_color.rgb *= light_base_color.rgb;
-		light_color = light_compute(light_vertex, light_position, normal, light_color, light_base_color.a, specular_shininess, shadow_modulate, screen_uv, uv, base_color, false);
+		light_color = light_compute(light_vertex, light_position, normal, light_color, light_base_color.a, specular_shininess, shadow_modulate, screen_uv, uv,
+#ifdef MODE_LIGHT_COLOR_INOUT
+				color,
+#else
+				base_color,
+#endif
+				false);
 #else
 
 		light_color.rgb *= light_base_color.rgb * light_base_color.a;
@@ -855,7 +881,12 @@ void main() {
 			);
 		}
 
+#if !defined(MODE_LIGHT_COLOR_INOUT) || !defined(LIGHT_CODE_USED)
+		// With 'render_mode light_color_inout' (and a custom light() function),
+		// the light pass writes its result through COLOR and the Light2D node's
+		// blend mode (Add/Sub/Mix) is bypassed.
 		light_blend_compute(light_base, light_color, color.rgb);
+#endif
 #ifdef MODE_LIGHT_ONLY
 		light_only_alpha += light_color.a;
 #endif

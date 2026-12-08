@@ -5453,6 +5453,15 @@ bool ShaderLanguage::_is_operator_assign(Operator p_op) const {
 	}
 }
 
+// The canvas_item render mode 'light_color_inout' turns the built-in COLOR
+// into a writable value inside light(), so that the light pass can write its
+// result directly to the canvas item (bypassing the Light2D blend mode).
+// The mode is only registered for canvas_item shaders, so its presence in
+// render_modes implies that this is a canvas_item shader.
+bool ShaderLanguage::_is_light_color_inout_builtin(const StringName &p_name) const {
+	return current_function == "light" && p_name == "COLOR" && shader->render_modes.has("light_color_inout");
+}
+
 bool ShaderLanguage::_validate_varying_assign(ShaderNode::Varying &p_varying, String *r_message) {
 	if (current_function != "vertex" && current_function != "fragment") {
 		*r_message = vformat(RTR("Varying may not be assigned in the '%s' function."), current_function);
@@ -5620,6 +5629,12 @@ bool ShaderLanguage::_validate_assign(Node *p_node, const FunctionInfo &p_functi
 		}
 
 		if (shader->constants.has(var->name) || var->is_const) {
+			if (_is_light_color_inout_builtin(var->name)) {
+				// Writable through 'render_mode light_color_inout' (the
+				// is_const marking comes from the COLOR built-in being
+				// declared read-only by default).
+				return true;
+			}
 			if (r_message) {
 				*r_message = RTR("Constants cannot be modified.");
 			}
@@ -5631,6 +5646,10 @@ bool ShaderLanguage::_validate_assign(Node *p_node, const FunctionInfo &p_functi
 		}
 
 		if (!(p_function_info.built_ins.has(var->name) && p_function_info.built_ins[var->name].constant)) {
+			return true;
+		}
+
+		if (_is_light_color_inout_builtin(var->name)) {
 			return true;
 		}
 	} else if (p_node->type == Node::NODE_TYPE_ARRAY) {
@@ -6476,7 +6495,7 @@ ShaderLanguage::Node *ShaderLanguage::_parse_expression(BlockNode *p_block, cons
 											varname = an->name;
 										} else if (n->type == Node::NODE_TYPE_VARIABLE) {
 											VariableNode *vn = static_cast<VariableNode *>(n);
-											if (vn->is_const && !is_const_arg) {
+											if (vn->is_const && !is_const_arg && !_is_light_color_inout_builtin(vn->name)) {
 												error = true;
 											}
 											varname = vn->name;
@@ -6493,7 +6512,7 @@ ShaderLanguage::Node *ShaderLanguage::_parse_expression(BlockNode *p_block, cons
 												error = true;
 											} else if (p_function_info.built_ins.has(varname)) {
 												BuiltInInfo info = p_function_info.built_ins[varname];
-												if (info.constant) {
+												if (info.constant && !_is_light_color_inout_builtin(varname)) {
 													error = true;
 												}
 											}

@@ -169,6 +169,14 @@ struct CanvasShaderData : public ShaderData {
 	bool uses_custom0;
 	bool uses_custom1;
 
+	// True when the shader declares 'render_mode light_color_inout' (COLOR is
+	// writable inside light(), the light pass writes directly to the canvas
+	// item and the Light2D blend mode is bypassed).
+	// The rendering itself is handled by the MODE_LIGHT_COLOR_INOUT define in
+	// canvas.glsl; this flag is kept for diagnostics (see set_code) and can be
+	// queried by the rasterizer.
+	bool light_color_inout;
+
 	uint64_t vertex_input_mask;
 
 	virtual void set_code(const String &p_Code);

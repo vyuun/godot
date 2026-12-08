@@ -1833,6 +1833,15 @@ RendererCanvasRenderRD::RendererCanvasRenderRD() {
 		actions.render_mode_defines["unshaded"] = "#define MODE_UNSHADED\n";
 		actions.render_mode_defines["light_only"] = "#define MODE_LIGHT_ONLY\n";
 		actions.render_mode_defines["world_vertex_coords"] = "#define USE_WORLD_VERTEX_COORDS\n";
+		// TODO: light_color_inout not implemented in RD.
+		// The canvas_item render mode 'light_color_inout' (writable COLOR in
+		// light(), writing the light pass result directly to the canvas item
+		// and bypassing the Light2D blend mode) is only implemented in the
+		// GLES3 compatibility renderer. Here the mode is deliberately not given
+		// a define, so it is a no-op: the shader compiles and behaves exactly
+		// like one without the mode (COLOR is a by-value parameter of
+		// light_compute() in canvas.glsl, so writes to COLOR are legal but
+		// discarded).
 
 		actions.custom_samplers["TEXTURE"] = "texture_sampler";
 		actions.custom_samplers["NORMAL_TEXTURE"] = "texture_sampler";
