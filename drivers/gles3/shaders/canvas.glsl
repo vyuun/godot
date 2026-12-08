@@ -523,6 +523,30 @@ void light_blend_compute(uint light_base, vec4 light_color, inout vec3 color) {
 	}
 }
 
+// Returns the light array index recorded for the i-th light of the per-item
+// light list (up to light_count entries packed as 8-bit indices). Indices
+// below directional_light_count are directional lights, the rest are
+// positional lights.
+uint get_light_index(uint p_index) {
+	uint light_base;
+	if (p_index < 8u) {
+		if (p_index < 4u) {
+			light_base = read_draw_data_lights[0];
+		} else {
+			light_base = read_draw_data_lights[1];
+		}
+	} else {
+		if (p_index < 12u) {
+			light_base = read_draw_data_lights[2];
+		} else {
+			light_base = read_draw_data_lights[3];
+		}
+	}
+	light_base >>= (p_index & 3u) * 8u;
+	light_base &= uint(0xFF);
+	return light_base;
+}
+
 #endif
 
 #ifdef USE_NINEPATCH
@@ -729,8 +753,18 @@ void main() {
 
 	// Directional Lights
 
-	for (uint i = 0u; i < directional_light_count; i++) {
-		uint light_base = i;
+	// Directional lights are selected per item on the CPU side, together with
+	// the positional lights below: only lights whose range_item_cull_mask
+	// shares a bit with the item's light_mask are recorded in the per-item
+	// light list. This loop runs over that list and processes the entries
+	// pointing to directional lights (light array indices below
+	// directional_light_count); the remaining entries are positional lights
+	// and are handled by the loop below.
+	for (uint i = 0u; i < light_count; i++) {
+		uint light_base = get_light_index(i);
+		if (light_base >= directional_light_count) {
+			continue;
+		}
 
 		vec2 direction = light_array[light_base].position;
 		vec4 light_color = light_array[light_base].color;
@@ -785,22 +819,11 @@ void main() {
 		if (i >= light_count) {
 			break;
 		}
-		uint light_base;
-		if (i < 8u) {
-			if (i < 4u) {
-				light_base = read_draw_data_lights[0];
-			} else {
-				light_base = read_draw_data_lights[1];
-			}
-		} else {
-			if (i < 12u) {
-				light_base = read_draw_data_lights[2];
-			} else {
-				light_base = read_draw_data_lights[3];
-			}
+		uint light_base = get_light_index(i);
+		if (light_base < directional_light_count) {
+			// Directional light, handled in the loop above.
+			continue;
 		}
-		light_base >>= (i & 3u) * 8u;
-		light_base &= uint(0xFF);
 
 		vec2 tex_uv = (vec4(vertex, 0.0, 1.0) * mat4(light_array[light_base].texture_matrix[0], light_array[light_base].texture_matrix[1], vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0))).xy; //multiply inverse given its transposed. Optimizer removes useless operations.
 		vec2 tex_uv_atlas = tex_uv * light_array[light_base].atlas_rect.zw + light_array[light_base].atlas_rect.xy;
