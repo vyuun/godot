@@ -2401,6 +2401,12 @@ void RendererCanvasRenderRD::_record_item_commands(const Item *p_item, RenderTar
 
 	bool use_lighting = (light_count > 0 || using_directional_lights);
 
+	// TODO: DirectionalLight2D cull mask not implemented in RD. The GLES3
+	// canvas renderer selects directional lights per item through the
+	// range_item_cull_mask check in _record_item_commands(); in RD, directional
+	// lights are set up globally and always applied to every item, ignoring
+	// their range_item_cull_mask.
+
 	if (use_lighting != r_current_batch->use_lighting) {
 		r_current_batch = _new_batch(r_batch_broken);
 		r_current_batch->use_lighting = use_lighting;

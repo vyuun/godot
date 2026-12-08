@@ -1,0 +1,62 @@
+[gd_scene load_steps=5 format=3]
+
+[sub_resource type="Shader" id="Shader_light_probe"]
+code = "shader_type canvas_item;
+
+// Probe shader for the DirectionalLight2D range_item_cull_mask test scene.
+// Items render as flat gray; whenever light() runs for them (i.e. the light
+// was not culled by the item's light_mask), a blue tint with the light's
+// energy is added on top. On hardware, only the items whose light_mask
+// shares a bit with the light's range_item_cull_mask must turn blue.
+void light() {
+	LIGHT = vec4(0.0, 0.0, 1.0, LIGHT_ENERGY);
+}
+"
+
+[sub_resource type="Gradient" id="Gradient_light"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_light"]
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+gradient = SubResource("Gradient_light")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_probe"]
+shader = SubResource("Shader_light_probe")
+
+[node name="DirectionalLightCullMaskTest" type="Node2D"]
+
+[node name="Lit_Mask2" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_probe")
+anchors_preset = 15
+anchor_right = 0.5
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.5, 0.5, 0.5, 1)
+light_mask = 2
+
+[node name="Unlit_Mask1" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_probe")
+anchor_left = 0.5
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.5, 0.5, 0.5, 1)
+light_mask = 1
+
+[node name="Sun_Mask2" type="DirectionalLight2D" parent="."]
+range_item_cull_mask = 2
+energy = 1.0
+
+[node name="Point_Mask2" type="PointLight2D" parent="."]
+position = Vector2(576, 324)
+range_item_cull_mask = 2
+energy = 0.8
+texture = SubResource("GradientTexture2D_light")
+texture_scale = 3.0
