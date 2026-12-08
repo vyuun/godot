@@ -1,0 +1,110 @@
+[gd_scene load_steps=9 format=3]
+
+[sub_resource type="Shader" id="Shader_shadow_directional"]
+code = "shader_type canvas_item;
+render_mode light_color_inout;
+
+// Probe shader for the LIGHT_SHADOW built-in (directional light case).
+// Items are near-transparent overlays; light() sets the alpha from the
+// per-fragment shadow attenuation of the current light: 0.3 where fully lit
+// by the sun, 0.0 in the occluder's shadow, intermediate values at the
+// shadow edge (PCF filtering). Writing COLOR in light() requires
+// render_mode light_color_inout (GLES3 only).
+void fragment() {
+	COLOR = vec4(1.0, 1.0, 1.0, 0.05);
+}
+
+void light() {
+	if (LIGHT_IS_DIRECTIONAL) {
+		COLOR.a = LIGHT_SHADOW * 0.3;
+	}
+}
+"
+
+[sub_resource type="Shader" id="Shader_shadow_point"]
+code = "shader_type canvas_item;
+render_mode light_color_inout;
+
+// Probe shader for the LIGHT_SHADOW built-in (point light case): alpha
+// tracks the point light's shadow map instead of the sun's.
+void fragment() {
+	COLOR = vec4(1.0, 1.0, 1.0, 0.05);
+}
+
+void light() {
+	if (!LIGHT_IS_DIRECTIONAL) {
+		COLOR.a = LIGHT_SHADOW * 0.3;
+	}
+}
+"
+
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_box"]
+polygon = PackedVector2Array(-50, -50, 50, -50, 50, 50, -50, 50)
+
+[sub_resource type="Gradient" id="Gradient_light"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_light"]
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+gradient = SubResource("Gradient_light")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_directional"]
+shader = SubResource("Shader_shadow_directional")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_point"]
+shader = SubResource("Shader_shadow_point")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_noshadow"]
+shader = SubResource("Shader_shadow_directional")
+
+[node name="LightShadowBuiltinTest" type="Node2D"]
+
+[node name="Ground_Directional" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_directional")
+offset_right = 576.0
+offset_bottom = 324.0
+color = Color(0.5, 0.5, 0.5, 1)
+light_mask = 1
+
+[node name="Ground_NoShadow" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_noshadow")
+offset_top = 324.0
+offset_right = 576.0
+offset_bottom = 648.0
+color = Color(0.5, 0.5, 0.5, 1)
+light_mask = 2
+
+[node name="Ground_Point" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_point")
+offset_left = 576.0
+offset_right = 1152.0
+offset_bottom = 648.0
+color = Color(0.5, 0.5, 0.5, 1)
+light_mask = 1
+
+[node name="Occluder_Directional" type="LightOccluder2D" parent="."]
+position = Vector2(288, 60)
+occluder = SubResource("OccluderPolygon2D_box")
+
+[node name="Occluder_Point" type="LightOccluder2D" parent="."]
+position = Vector2(900, 200)
+occluder = SubResource("OccluderPolygon2D_box")
+
+[node name="Sun_Shadow" type="DirectionalLight2D" parent="."]
+shadow_enabled = true
+range_item_cull_mask = 1
+
+[node name="Sun_NoShadow" type="DirectionalLight2D" parent="."]
+range_item_cull_mask = 2
+
+[node name="Lamp_Shadow" type="PointLight2D" parent="."]
+position = Vector2(950, 324)
+shadow_enabled = true
+range_item_cull_mask = 1
+texture = SubResource("GradientTexture2D_light")
+texture_scale = 2.5

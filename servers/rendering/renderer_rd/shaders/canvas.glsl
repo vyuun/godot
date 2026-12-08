@@ -423,6 +423,13 @@ vec4 light_compute(
 		light_direction = normalize(light_position - light_vertex);
 	}
 
+#ifdef LIGHT_SHADOW_USED
+	// TODO: LIGHT_SHADOW not implemented in RD; the value always reports
+	// fully lit, keeping shaders written for the Compatibility renderer
+	// compilable and behaving like unshadowed lights.
+	float light_shadow = 1.0;
+#endif
+
 #CODE : LIGHT
 
 	return light;
