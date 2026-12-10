@@ -389,6 +389,16 @@ vec2 sdf_to_screen_uv(vec2 p_sdf) {
 #ifndef DISABLE_LIGHTING
 #ifdef LIGHT_CODE_USED
 
+#ifdef LIGHT_SHADOW_USED
+// Per-light, per-fragment shadow attenuation exposed to light() through the
+// LIGHT_SHADOW built-in: 1.0 = fully lit, 0.0 = fully shadowed, with
+// intermediate values when shadow filtering produces them. Assigned by the
+// light loops in main() before each light_compute() call, from the same
+// shadow_atlas_texture sampling the built-in light processor applies to the
+// light contribution after light() returns.
+float light_shadow = 1.0;
+#endif
+
 vec4 light_compute(
 		vec3 light_vertex,
 		vec3 light_position,
@@ -464,12 +474,12 @@ vec3 light_normal_compute(vec3 light_vec, vec3 normal, vec3 base_color, vec3 lig
 /* clang-format on */
 
 //float distance = length(shadow_pos);
-vec4 light_shadow_compute(uint light_base, vec4 light_color, vec4 shadow_uv
-#ifdef LIGHT_CODE_USED
-		,
-		vec3 shadow_modulate
-#endif
-) {
+
+// Samples the light's row of the shadow atlas at the given shadow UV, using
+// the light's shadow filter mode, and returns the raw shadow factor
+// (0.0 = fully lit, 1.0 = fully shadowed). Shared by the built-in light
+// processor (light_shadow_compute()) and the LIGHT_SHADOW built-in.
+float shadow_sample(uint light_base, vec4 shadow_uv) {
 	float shadow = 0.0;
 	uint shadow_mode = light_array[light_base].flags & LIGHT_FLAGS_FILTER_MASK;
 
@@ -500,6 +510,17 @@ vec4 light_shadow_compute(uint light_base, vec4 light_color, vec4 shadow_uv
 		SHADOW_TEST(shadow_uv.xy + shadow_pixel_size * 6.0);
 		shadow /= 13.0;
 	}
+
+	return shadow;
+}
+
+vec4 light_shadow_compute(uint light_base, vec4 light_color, vec4 shadow_uv
+#ifdef LIGHT_CODE_USED
+		,
+		vec3 shadow_modulate
+#endif
+) {
+	float shadow = shadow_sample(light_base, shadow_uv);
 
 	vec4 shadow_color = godot_unpackUnorm4x8(light_array[light_base].shadow_color);
 #ifdef LIGHT_CODE_USED
@@ -769,6 +790,23 @@ void main() {
 		vec2 direction = light_array[light_base].position;
 		vec4 light_color = light_array[light_base].color;
 
+#ifdef LIGHT_SHADOW_USED
+		// LIGHT_SHADOW for this light: the same shadow atlas sampling the
+		// built-in light processor applies below (directional shadow map:
+		// u = light-space position along the light direction, v = the light's
+		// row in the shadow atlas, and shadow_uv.z / shadow_uv.w = the
+		// fragment's distance to the light, normalized by the shadow
+		// z-far). Lights without shadows leave LIGHT_SHADOW at 1.0.
+		light_shadow = 1.0;
+		if (bool(light_array[light_base].flags & LIGHT_FLAGS_HAS_SHADOW)) {
+			vec2 shadow_pos = (vec4(shadow_vertex, 0.0, 1.0) * mat4(light_array[light_base].shadow_matrix[0], light_array[light_base].shadow_matrix[1], vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0))).xy; //multiply inverse given its transposed. Optimizer removes useless operations.
+
+			vec4 shadow_uv = vec4(shadow_pos.x, light_array[light_base].shadow_y_ofs, shadow_pos.y * light_array[light_base].shadow_zfar_inv, 1.0);
+
+			light_shadow = 1.0 - shadow_sample(light_base, shadow_uv);
+		}
+#endif
+
 #ifdef LIGHT_CODE_USED
 
 		vec4 shadow_modulate = vec4(1.0);
@@ -835,6 +873,50 @@ void main() {
 
 		vec4 light_color = textureLod(atlas_texture, tex_uv_atlas, 0.0);
 		vec4 light_base_color = light_array[light_base].color;
+
+#ifdef LIGHT_SHADOW_USED
+		// LIGHT_SHADOW for this light: the same shadow atlas sampling the
+		// built-in light processor applies below (point light shadow map: the
+		// light-space shadow position is folded into an octagonal 45-degree
+		// lookup covering u = 0..1, v is the light's row in the shadow atlas,
+		// and shadow_uv.z / shadow_uv.w = the fragment's distance to the
+		// light, normalized by the shadow z-far). Lights without shadows
+		// leave LIGHT_SHADOW at 1.0.
+		light_shadow = 1.0;
+		if (bool(light_array[light_base].flags & LIGHT_FLAGS_HAS_SHADOW)) {
+			vec2 shadow_pos = (vec4(shadow_vertex, 0.0, 1.0) * mat4(light_array[light_base].shadow_matrix[0], light_array[light_base].shadow_matrix[1], vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0))).xy; //multiply inverse given its transposed. Optimizer removes useless operations.
+
+			vec2 pos_norm = normalize(shadow_pos);
+			vec2 pos_abs = abs(pos_norm);
+			vec2 pos_box = pos_norm / max(pos_abs.x, pos_abs.y);
+			vec2 pos_rot = pos_norm * mat2(vec2(0.7071067811865476, -0.7071067811865476), vec2(0.7071067811865476, 0.7071067811865476)); //is there a faster way to 45 degrees rot?
+			float tex_ofs;
+			float dist;
+			if (pos_rot.y > 0.0) {
+				if (pos_rot.x > 0.0) {
+					tex_ofs = pos_box.y * 0.125 + 0.125;
+					dist = shadow_pos.x;
+				} else {
+					tex_ofs = pos_box.x * -0.125 + (0.25 + 0.125);
+					dist = shadow_pos.y;
+				}
+			} else {
+				if (pos_rot.x < 0.0) {
+					tex_ofs = pos_box.y * -0.125 + (0.5 + 0.125);
+					dist = -shadow_pos.x;
+				} else {
+					tex_ofs = pos_box.x * 0.125 + (0.75 + 0.125);
+					dist = -shadow_pos.y;
+				}
+			}
+
+			dist *= light_array[light_base].shadow_zfar_inv;
+
+			vec4 shadow_uv = vec4(tex_ofs, light_array[light_base].shadow_y_ofs, dist, 1.0);
+
+			light_shadow = 1.0 - shadow_sample(light_base, shadow_uv);
+		}
+#endif
 
 #ifdef LIGHT_CODE_USED
 

@@ -1811,6 +1811,7 @@ RendererCanvasRenderRD::RendererCanvasRenderRD() {
 		actions.renames["LIGHT_IS_DIRECTIONAL"] = "is_directional";
 		actions.renames["LIGHT_COLOR"] = "light_color";
 		actions.renames["LIGHT_ENERGY"] = "light_energy";
+		actions.renames["LIGHT_SHADOW"] = "light_shadow";
 		actions.renames["LIGHT"] = "light";
 		actions.renames["SHADOW_MODULATE"] = "shadow_modulate";
 
@@ -1828,6 +1829,7 @@ RendererCanvasRenderRD::RendererCanvasRenderRD() {
 		actions.usage_defines["POINT_SIZE"] = "#define USE_POINT_SIZE\n";
 		actions.usage_defines["CUSTOM0"] = "#define CUSTOM0_USED\n";
 		actions.usage_defines["CUSTOM1"] = "#define CUSTOM1_USED\n";
+		actions.usage_defines["LIGHT_SHADOW"] = "#define LIGHT_SHADOW_USED\n";
 
 		actions.render_mode_defines["skip_vertex_transform"] = "#define SKIP_TRANSFORM_USED\n";
 		actions.render_mode_defines["unshaded"] = "#define MODE_UNSHADED\n";
@@ -1842,6 +1844,13 @@ RendererCanvasRenderRD::RendererCanvasRenderRD() {
 		// like one without the mode (COLOR is a by-value parameter of
 		// light_compute() in canvas.glsl, so writes to COLOR are legal but
 		// discarded).
+
+		// TODO: LIGHT_SHADOW not implemented in RD.
+		// The canvas_item light() built-in LIGHT_SHADOW (per-fragment shadow
+		// attenuation of the current light, 1.0 = fully lit) is only
+		// implemented in the GLES3 compatibility renderer. The rename above
+		// keeps shaders referencing it compilable here; canvas.glsl defines
+		// it as a constant 1.0 (fully lit).
 
 		actions.custom_samplers["TEXTURE"] = "texture_sampler";
 		actions.custom_samplers["NORMAL_TEXTURE"] = "texture_sampler";
